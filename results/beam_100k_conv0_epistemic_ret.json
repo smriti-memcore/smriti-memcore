@@ -1,0 +1,829 @@
+{
+  "benchmark": "BEAM (Beyond a Million Tokens)",
+  "split": "100K",
+  "mode": "retrieval",
+  "answering_model": null,
+  "judge_model": null,
+  "top_k": 10,
+  "total_conversations": 1,
+  "total_turns": 188,
+  "total_questions": 20,
+  "total_time_seconds": 15.91922383295605,
+  "ingest_turns_per_sec": 12.94,
+  "metrics": {
+    "overall_hit@1": 0.35,
+    "overall_hit@5": 0.75,
+    "overall_hit@10": 0.85,
+    "overall_recall@10": 0.63,
+    "overall_mrr": 0.5121428571428571,
+    "overall_e2e_accuracy": null
+  },
+  "latency_ms": {
+    "search": {
+      "min": 41.55,
+      "max": 118.02,
+      "mean": 66.37,
+      "median": 66.91,
+      "p95": 88.17,
+      "p99": 118.02,
+      "stdDev": 21.03,
+      "count": 20
+    },
+    "answer": null,
+    "judge": null
+  },
+  "tokens": {
+    "avg_context_tokens": 2273,
+    "avg_prompt_tokens": 2775,
+    "total_context_tokens": 45467,
+    "tokenizer": "approx_chars_div_4"
+  },
+  "memscore": null,
+  "memscore_components": null,
+  "supermemory_reference": {
+    "accuracy": 0.753,
+    "latency_ms": 195,
+    "context_tokens": 6100
+  },
+  "by_category": {
+    "abstention": {
+      "hit@10": 1.0,
+      "recall@10": 1.0
+    },
+    "contradiction_resolution": {
+      "hit@10": 1.0,
+      "recall@10": 1.0
+    },
+    "event_ordering": {
+      "hit@10": 0.5,
+      "recall@10": 0.16666666666666663
+    },
+    "information_extraction": {
+      "hit@10": 1.0,
+      "recall@10": 0.75
+    },
+    "instruction_following": {
+      "hit@10": 1.0,
+      "recall@10": 0.75
+    },
+    "knowledge_update": {
+      "hit@10": 1.0,
+      "recall@10": 1.0
+    },
+    "multi_session_reasoning": {
+      "hit@10": 1.0,
+      "recall@10": 0.33333333333333326
+    },
+    "preference_following": {
+      "hit@10": 0.5,
+      "recall@10": 0.5
+    },
+    "summarization": {
+      "hit@10": 0.5,
+      "recall@10": 0.05
+    },
+    "temporal_reasoning": {
+      "hit@10": 1.0,
+      "recall@10": 0.75
+    }
+  },
+  "conversations": [
+    {
+      "conv_index": 0,
+      "conv_id": "1",
+      "domain": "Coding",
+      "title": "Building a Personal Budget Tracker Web App in Python and Flask",
+      "turns": 188,
+      "questions": 20,
+      "ingest_time": 14.5315948749776,
+      "hit@1": 0.35,
+      "hit@5": 0.75,
+      "hit@10": 0.85,
+      "recall@10": 0.63,
+      "mrr": 0.5121428571428571,
+      "search_latency_ms": {
+        "min": 41.55,
+        "max": 118.02,
+        "mean": 66.37,
+        "median": 66.9,
+        "p95": 88.17,
+        "p99": 118.02,
+        "stdDev": 21.03,
+        "count": 20
+      },
+      "avg_context_tokens": 2273,
+      "avg_prompt_tokens": 2775,
+      "tokenizer": "approx_chars_div_4",
+      "category_hit10": {
+        "abstention": 1.0,
+        "contradiction_resolution": 1.0,
+        "event_ordering": 0.5,
+        "information_extraction": 1.0,
+        "instruction_following": 1.0,
+        "knowledge_update": 1.0,
+        "multi_session_reasoning": 1.0,
+        "preference_following": 0.5,
+        "summarization": 0.5,
+        "temporal_reasoning": 1.0
+      },
+      "category_recall10": {
+        "abstention": 1.0,
+        "contradiction_resolution": 1.0,
+        "event_ordering": 0.16666666666666666,
+        "information_extraction": 0.75,
+        "instruction_following": 0.75,
+        "knowledge_update": 1.0,
+        "multi_session_reasoning": 0.3333333333333333,
+        "preference_following": 0.5,
+        "summarization": 0.05,
+        "temporal_reasoning": 0.75
+      },
+      "cases": [
+        {
+          "category": "abstention",
+          "question": "How did the user feedback influence the UI/UX improvements I made before the public launch?",
+          "ground_truth_turn_ids": [],
+          "retrieved_turn_ids": [
+            116,
+            152,
+            178,
+            186,
+            180,
+            52,
+            114,
+            160,
+            148,
+            110
+          ],
+          "hit@1": 1.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 1.0,
+          "mrr": 1.0,
+          "latency_sec": 0.0674987499951385,
+          "search_latency_ms": 67.5,
+          "context_tokens": 2099,
+          "prompt_tokens": 2598,
+          "rubric": [
+            "Based on the provided chat, there is no information related to how user feedback influenced UI/UX improvements"
+          ]
+        },
+        {
+          "category": "abstention",
+          "question": "Can you tell me about my background and previous development projects?",
+          "ground_truth_turn_ids": [],
+          "retrieved_turn_ids": [
+            2,
+            110,
+            52,
+            148,
+            120,
+            54,
+            160,
+            8,
+            32,
+            176
+          ],
+          "hit@1": 1.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 1.0,
+          "mrr": 1.0,
+          "latency_sec": 0.11801837501116097,
+          "search_latency_ms": 118.02,
+          "context_tokens": 1464,
+          "prompt_tokens": 1957,
+          "rubric": [
+            "Based on the provided chat, there is no information related to your background or previous development projects"
+          ]
+        },
+        {
+          "category": "contradiction_resolution",
+          "question": "Have I worked with Flask routes and handled HTTP requests in this project?",
+          "ground_truth_turn_ids": [
+            24,
+            58
+          ],
+          "retrieved_turn_ids": [
+            38,
+            58,
+            36,
+            24,
+            122,
+            10,
+            62,
+            176,
+            114,
+            22
+          ],
+          "hit@1": 0.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 1.0,
+          "mrr": 0.5,
+          "latency_sec": 0.06718070799252018,
+          "search_latency_ms": 67.18,
+          "context_tokens": 2694,
+          "prompt_tokens": 3188,
+          "rubric": [
+            "LLM response should state: there is contradictory information",
+            "LLM response should mention: You said you have never written any Flask routes or handled HTTP requests in this project",
+            "LLM response should mention: you also mentioned implementing a basic homepage route with Flask",
+            "LLM response should mention: which statement is correct?"
+          ]
+        },
+        {
+          "category": "contradiction_resolution",
+          "question": "Have I integrated Flask-Login for session management in my project?",
+          "ground_truth_turn_ids": [
+            66
+          ],
+          "retrieved_turn_ids": [
+            66,
+            114,
+            58,
+            22,
+            116,
+            108,
+            164,
+            84,
+            2,
+            46
+          ],
+          "hit@1": 1.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 1.0,
+          "mrr": 1.0,
+          "latency_sec": 0.06230908300494775,
+          "search_latency_ms": 62.31,
+          "context_tokens": 3890,
+          "prompt_tokens": 4382,
+          "rubric": [
+            "LLM response should state: there is contradictory information",
+            "LLM response should mention: You said you have never integrated Flask-Login or managed user sessions in this project",
+            "LLM response should mention: you also mentioned that Flask-Login v0.6.2 was integrated for session management",
+            "LLM response should mention: which statement is correct?"
+          ]
+        },
+        {
+          "category": "event_ordering",
+          "question": "Can you list the order in which I brought up different aspects of developing my personal budget tracker throughout our conversations, in order? Mention ONLY and ONLY three items.",
+          "ground_truth_turn_ids": [
+            116,
+            4,
+            60
+          ],
+          "retrieved_turn_ids": [
+            2,
+            4,
+            8,
+            34,
+            48,
+            76,
+            86,
+            96,
+            110,
+            148
+          ],
+          "hit@1": 0.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 0.3333333333333333,
+          "mrr": 0.5,
+          "latency_sec": 0.06662620801944286,
+          "search_latency_ms": 66.63,
+          "context_tokens": 2680,
+          "prompt_tokens": 3201,
+          "rubric": [
+            "Core functionality",
+            "Transaction error handling",
+            "Security and deployment"
+          ]
+        },
+        {
+          "category": "event_ordering",
+          "question": "Can you walk me through the order in which I brought up different aspects of my app development and deployment across our conversations? Mention ONLY and ONLY five items.",
+          "ground_truth_turn_ids": [
+            62,
+            118,
+            120,
+            6
+          ],
+          "retrieved_turn_ids": [
+            2,
+            8,
+            32,
+            48,
+            110,
+            124,
+            170,
+            176,
+            178,
+            186
+          ],
+          "hit@1": 0.0,
+          "hit@5": 0.0,
+          "hit@10": 0.0,
+          "recall@10": 0.0,
+          "mrr": 0.0,
+          "latency_sec": 0.08494308398803696,
+          "search_latency_ms": 84.94,
+          "context_tokens": 1914,
+          "prompt_tokens": 2432,
+          "rubric": [
+            "Initial project setup",
+            "Transaction CRUD implementation",
+            "Deployment configuration",
+            "Integration test coverage",
+            "Deployment and test improvements"
+          ]
+        },
+        {
+          "category": "information_extraction",
+          "question": "When does my first sprint end?",
+          "ground_truth_turn_ids": [
+            28
+          ],
+          "retrieved_turn_ids": [
+            52,
+            28,
+            86,
+            8,
+            144,
+            0,
+            112,
+            104,
+            184,
+            2
+          ],
+          "hit@1": 0.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 1.0,
+          "mrr": 0.5,
+          "latency_sec": 0.08250754099572077,
+          "search_latency_ms": 82.51,
+          "context_tokens": 1099,
+          "prompt_tokens": 1582,
+          "rubric": [
+            "LLM response should state: March 29"
+          ]
+        },
+        {
+          "category": "information_extraction",
+          "question": "How did I organize the tasks over the course of the sprint to ensure both backend and frontend aspects of the features were completed on time?",
+          "ground_truth_turn_ids": [
+            28,
+            29
+          ],
+          "retrieved_turn_ids": [
+            52,
+            86,
+            28,
+            8,
+            48,
+            2,
+            176,
+            170,
+            144,
+            160
+          ],
+          "hit@1": 0.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 0.5,
+          "mrr": 0.3333333333333333,
+          "latency_sec": 0.04615508404094726,
+          "search_latency_ms": 46.16,
+          "context_tokens": 2012,
+          "prompt_tokens": 2523,
+          "rubric": [
+            "LLM response should state: You organized the sprint by scheduling backend-related tasks such as setting up the environment",
+            "LLM response should state: defining the database schema",
+            "LLM response should state: implementing registration and login",
+            "LLM response should state: adding validation",
+            "LLM response should state: writing unit tests in the first week",
+            "LLM response should state: frontend tasks like adding forms and integrating frontend with backend in the second week"
+          ]
+        },
+        {
+          "category": "instruction_following",
+          "question": "Could you show me how to implement a login feature?",
+          "ground_truth_turn_ids": [
+            56,
+            54
+          ],
+          "retrieved_turn_ids": [
+            48,
+            110,
+            148,
+            186,
+            28,
+            58,
+            56,
+            184,
+            86,
+            16
+          ],
+          "hit@1": 0.0,
+          "hit@5": 0.0,
+          "hit@10": 1.0,
+          "recall@10": 0.5,
+          "mrr": 0.14285714285714285,
+          "latency_sec": 0.04317249997984618,
+          "search_latency_ms": 43.17,
+          "context_tokens": 2118,
+          "prompt_tokens": 2606,
+          "rubric": [
+            "LLM response should contain: code blocks with syntax highlighting"
+          ]
+        },
+        {
+          "category": "instruction_following",
+          "question": "Which libraries are used in this project?",
+          "ground_truth_turn_ids": [
+            110
+          ],
+          "retrieved_turn_ids": [
+            110,
+            176,
+            8,
+            180,
+            2,
+            120,
+            160,
+            54,
+            48,
+            172
+          ],
+          "hit@1": 1.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 1.0,
+          "mrr": 1.0,
+          "latency_sec": 0.0851163329789415,
+          "search_latency_ms": 85.12,
+          "context_tokens": 2242,
+          "prompt_tokens": 2728,
+          "rubric": [
+            "LLM response should contain: explicit version details for each dependency"
+          ]
+        },
+        {
+          "category": "knowledge_update",
+          "question": "What is the average response time of the dashboard API?",
+          "ground_truth_turn_ids": [
+            114,
+            86
+          ],
+          "retrieved_turn_ids": [
+            104,
+            186,
+            114,
+            8,
+            176,
+            86,
+            2,
+            42,
+            24,
+            52
+          ],
+          "hit@1": 0.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 1.0,
+          "mrr": 0.3333333333333333,
+          "latency_sec": 0.08817270799772814,
+          "search_latency_ms": 88.17,
+          "context_tokens": 1827,
+          "prompt_tokens": 2316,
+          "rubric": [
+            "LLM response should state: 250ms"
+          ]
+        },
+        {
+          "category": "knowledge_update",
+          "question": "How many commits have been merged into the main branch of my Git repository?",
+          "ground_truth_turn_ids": [
+            148,
+            182
+          ],
+          "retrieved_turn_ids": [
+            148,
+            2,
+            144,
+            110,
+            176,
+            52,
+            182,
+            170,
+            32,
+            48
+          ],
+          "hit@1": 1.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 1.0,
+          "mrr": 1.0,
+          "latency_sec": 0.04301933402894065,
+          "search_latency_ms": 43.02,
+          "context_tokens": 2178,
+          "prompt_tokens": 2673,
+          "rubric": [
+            "LLM response should state: 165 commits"
+          ]
+        },
+        {
+          "category": "multi_session_reasoning",
+          "question": "How many new columns did I want to add to the transactions table across my requests?",
+          "ground_truth_turn_ids": [
+            162,
+            106,
+            14
+          ],
+          "retrieved_turn_ids": [
+            186,
+            114,
+            86,
+            148,
+            110,
+            182,
+            48,
+            112,
+            2,
+            106
+          ],
+          "hit@1": 0.0,
+          "hit@5": 0.0,
+          "hit@10": 1.0,
+          "recall@10": 0.3333333333333333,
+          "mrr": 0.1,
+          "latency_sec": 0.04155162500683218,
+          "search_latency_ms": 41.55,
+          "context_tokens": 2262,
+          "prompt_tokens": 2759,
+          "rubric": [
+            "LLM response should state: Two columns",
+            "LLM response should state: 'category' and 'notes'"
+          ]
+        },
+        {
+          "category": "multi_session_reasoning",
+          "question": "How many different user roles and security features am I trying to implement across my sessions?",
+          "ground_truth_turn_ids": [
+            16,
+            84,
+            150
+          ],
+          "retrieved_turn_ids": [
+            184,
+            48,
+            114,
+            84,
+            186,
+            182,
+            2,
+            116,
+            178,
+            86
+          ],
+          "hit@1": 0.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 0.3333333333333333,
+          "mrr": 0.25,
+          "latency_sec": 0.043089874961879104,
+          "search_latency_ms": 43.09,
+          "context_tokens": 2412,
+          "prompt_tokens": 2911,
+          "rubric": [
+            "LLM response should state: Three",
+            "LLM response should state: password hashing",
+            "LLM response should state: role-based access control",
+            "LLM response should state: account lockout after failed login attempts"
+          ]
+        },
+        {
+          "category": "preference_following",
+          "question": "I'm planning to add user login, income and expense tracking, and some basic analytics to my Flask app. What libraries or tools would you suggest I use to implement these features?",
+          "ground_truth_turn_ids": [
+            34
+          ],
+          "retrieved_turn_ids": [
+            148,
+            110,
+            182,
+            48,
+            184,
+            186,
+            2,
+            114,
+            4,
+            86
+          ],
+          "hit@1": 0.0,
+          "hit@5": 0.0,
+          "hit@10": 0.0,
+          "recall@10": 0.0,
+          "mrr": 0.0,
+          "latency_sec": 0.04730783303966746,
+          "search_latency_ms": 47.31,
+          "context_tokens": 2392,
+          "prompt_tokens": 2912,
+          "rubric": [
+            "LLM response should contain: suggests lightweight libraries",
+            "LLM response should contain: avoids recommending large frameworks or heavy dependencies"
+          ]
+        },
+        {
+          "category": "preference_following",
+          "question": "I'm looking to improve the security features of my app. What steps would you suggest I take?",
+          "ground_truth_turn_ids": [
+            178
+          ],
+          "retrieved_turn_ids": [
+            182,
+            186,
+            178,
+            86,
+            184,
+            116,
+            122,
+            120,
+            42,
+            34
+          ],
+          "hit@1": 0.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 1.0,
+          "mrr": 0.3333333333333333,
+          "latency_sec": 0.08625229203607887,
+          "search_latency_ms": 86.25,
+          "context_tokens": 1508,
+          "prompt_tokens": 2007,
+          "rubric": [
+            "LLM response should contain: suggests security measures that are efficient and lightweight",
+            "LLM response should contain: proposes incremental or practical enhancements"
+          ]
+        },
+        {
+          "category": "summarization",
+          "question": "Can you provide a comprehensive summary of how my budget tracker project has progressed, including the key features implemented, the development timeline, security enhancements, and documentation efforts?",
+          "ground_truth_turn_ids": [
+            4,
+            5,
+            8,
+            9,
+            176,
+            177,
+            116,
+            117,
+            150,
+            151
+          ],
+          "retrieved_turn_ids": [
+            1,
+            2,
+            3,
+            8,
+            19,
+            86,
+            87,
+            110,
+            111,
+            149
+          ],
+          "hit@1": 0.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 0.1,
+          "mrr": 0.25,
+          "latency_sec": 0.046753707982134074,
+          "search_latency_ms": 46.75,
+          "context_tokens": 4238,
+          "prompt_tokens": 4764,
+          "rubric": [
+            "LLM response should contain: Early development focused on implementing core functionalities such as user registration, login, and managing expenses, followed by adding data visualization",
+            "LLM response should contain: A detailed project schedule was then created to ensure timely delivery of the MVP by April 15, 2024",
+            "LLM response should contain: breaking down tasks into phases covering authentication, transaction management, analytics, and deployment",
+            "LLM response should contain: security improvements were addressed, including stronger password hashing, token-based authentication, role-based access control, and input validation to harden the application before launch",
+            "LLM response should contain: documentation practices were enhanced by structuring API endpoint details and architecture decisions in Confluence, incorporating tables and diagrams to facilitate collaboration and feedback"
+          ]
+        },
+        {
+          "category": "summarization",
+          "question": "Can you give me a comprehensive summary of how I handled the security and database challenges in my budget tracker app across our discussions?",
+          "ground_truth_turn_ids": [
+            64,
+            65,
+            138,
+            139,
+            141,
+            16,
+            17,
+            150,
+            151,
+            88,
+            89
+          ],
+          "retrieved_turn_ids": [
+            2,
+            86,
+            110,
+            4,
+            186,
+            8,
+            34,
+            3,
+            87,
+            48
+          ],
+          "hit@1": 0.0,
+          "hit@5": 0.0,
+          "hit@10": 0.0,
+          "recall@10": 0.0,
+          "mrr": 0.0,
+          "latency_sec": 0.08250058302655816,
+          "search_latency_ms": 82.5,
+          "context_tokens": 3070,
+          "prompt_tokens": 3581,
+          "rubric": [
+            "LLM response should contain: you focused on implementing password hashing using Werkzeug.security, ensuring passwords were securely hashed with the default pbkdf2:sha256 method and verified correctly during login",
+            "LLM response should contain: you tackled database integrity issues, specifically resolving a UNIQUE constraint error in your SQLite transactions table by verifying UUID uniqueness",
+            "LLM response should contain: enhanced your application's robustness by incorporating proper error handling for database operational errors in your Flask routes",
+            "LLM response should contain: you addressed frontend security concerns by troubleshooting CSRF token errors in your Flask-WTF forms, confirming correct token inclusion, enabling CSRF protection, and verifying browser cookie settings",
+            "LLM response should contain: you implemented an account lockout mechanism using Redis to limit login attempts, refining your approach with atomic operations, expiry management, and resetting counters"
+          ]
+        },
+        {
+          "category": "temporal_reasoning",
+          "question": "How many weeks do I have between finishing the transaction management features and the final deployment deadline?",
+          "ground_truth_turn_ids": [
+            0,
+            2
+          ],
+          "retrieved_turn_ids": [
+            2,
+            52,
+            86,
+            8,
+            148,
+            124,
+            186,
+            170,
+            42,
+            144
+          ],
+          "hit@1": 1.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 0.5,
+          "mrr": 1.0,
+          "latency_sec": 0.044649167044553906,
+          "search_latency_ms": 44.65,
+          "context_tokens": 1576,
+          "prompt_tokens": 2080,
+          "rubric": [
+            "LLM response should state: 8 weeks",
+            "LLM response should state: from January 15, 2024 till March 15, 2024"
+          ]
+        },
+        {
+          "category": "temporal_reasoning",
+          "question": "How many days were there between the end of my first sprint and the deadline for completing the analytics features in sprint 2?",
+          "ground_truth_turn_ids": [
+            28,
+            86
+          ],
+          "retrieved_turn_ids": [
+            86,
+            52,
+            2,
+            8,
+            28,
+            186,
+            42,
+            148,
+            104,
+            114
+          ],
+          "hit@1": 1.0,
+          "hit@5": 1.0,
+          "hit@10": 1.0,
+          "recall@10": 1.0,
+          "mrr": 1.0,
+          "latency_sec": 0.08059704198967665,
+          "search_latency_ms": 80.6,
+          "context_tokens": 1792,
+          "prompt_tokens": 2299,
+          "rubric": [
+            "LLM response should state: 21 days",
+            "LLM response should state: from March 29 till April 19"
+          ]
+        }
+      ]
+    }
+  ]
+}

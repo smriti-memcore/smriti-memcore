@@ -115,10 +115,34 @@ def calculate_latency_stats(values_ms: List[float]) -> Dict[str, Any]:
     }
 
 
-# ── Unified Lightweight E2E LLM Caller (Ollama / OpenAI / Gemini / Anthropic) ─
+# ── Unified Lightweight E2E LLM Caller (Free-Tier Cloud & Local Ollama) ──────
+
+OPENAI_COMPAT_PROVIDERS: Dict[str, Tuple[str, str]] = {
+    # prefix: (base_url, api_key_env_var)
+    "groq/":       ("https://api.groq.com/openai/v1",       "GROQ_API_KEY"),
+    "openrouter/": ("https://openrouter.ai/api/v1",         "OPENROUTER_API_KEY"),
+    "cerebras/":   ("https://api.cerebras.ai/v1",           "CEREBRAS_API_KEY"),
+    "sambanova/":  ("https://api.sambanova.ai/v1",          "SAMBANOVA_API_KEY"),
+    "together/":   ("https://api.together.xyz/v1",          "TOGETHER_API_KEY"),
+    "github/":     ("https://models.inference.ai.azure.com", "GITHUB_TOKEN"),
+}
+
 
 class EvalLLMClient:
-    """Lightweight LLM client supporting local Ollama (proxy-safe), OpenAI, Gemini, Anthropic."""
+    """
+    Lightweight LLM client supporting:
+      - Free-tier frontier cloud APIs:
+          groq/<model>       (GROQ_API_KEY, e.g. groq/llama-3.3-70b-versatile)
+          openrouter/<model> (OPENROUTER_API_KEY, e.g. openrouter/meta-llama/llama-3.3-70b-instruct:free)
+          cerebras/<model>   (CEREBRAS_API_KEY, e.g. cerebras/llama-3.3-70b)
+          sambanova/<model>  (SAMBANOVA_API_KEY)
+          github/<model>     (GITHUB_TOKEN, e.g. github/gpt-4o-mini)
+          gemini-*           (GEMINI_API_KEY — Google AI Studio free tier)
+      - Paid cloud APIs: OpenAI (gpt-*, o1*, o3*), Anthropic (claude*)
+      - Custom OpenAI-compatible endpoints via api_base + api_key_env
+      - Local Ollama (proxy-safe loopback)
+    Includes automatic HTTP 429/503 Retry-After backoff and optional pacing for free tiers.
+    """
 
     def __init__(
         self,
@@ -127,15 +151,80 @@ class EvalLLMClient:
         disable_thinking: bool = True,
         num_ctx: int = 16384,
         timeout: int = 180,
+        api_base: Optional[str] = None,
+        api_key_env: Optional[str] = None,
+        rate_limit_delay: float = 0.0,
+        max_retries: int = 6,
     ):
         self.model = model
         self.ollama_url = ollama_url.rstrip("/")
         self.disable_thinking = disable_thinking
         self.num_ctx = num_ctx
         self.timeout = timeout
+        self.api_base = api_base.rstrip("/") if api_base else None
+        self.api_key_env = api_key_env
+        self.rate_limit_delay = max(0.0, float(rate_limit_delay))
+        self.max_retries = max_retries
+        self._last_call_ts = 0.0
         # Direct session without system proxy for loopback Ollama
         self._local_session = requests.Session()
         self._local_session.trust_env = False
+
+    def _resolve_openai_compat(self) -> Optional[Tuple[str, str, str]]:
+        """Return (base_url, api_key_env, wire_model) if model targets an OpenAI-compatible provider."""
+        if self.api_base:
+            return self.api_base, (self.api_key_env or "OPENAI_API_KEY"), self.model
+        for prefix, (base_url, env_var) in OPENAI_COMPAT_PROVIDERS.items():
+            if self.model.startswith(prefix):
+                return base_url, (self.api_key_env or env_var), self.model[len(prefix):]
+        if self.model.startswith(("gpt-", "o1", "o3")):
+            return "https://api.openai.com/v1", (self.api_key_env or "OPENAI_API_KEY"), self.model
+        return None
+
+    def _pace_if_needed(self):
+        if self.rate_limit_delay > 0 and self._last_call_ts > 0:
+            elapsed = time.perf_counter() - self._last_call_ts
+            if elapsed < self.rate_limit_delay:
+                time.sleep(self.rate_limit_delay - elapsed)
+
+    def _post_with_retry(self, url: str, headers: Dict[str, str], payload: Dict[str, Any]) -> requests.Response:
+        """POST with automatic free-tier 429/503 Retry-After & exponential backoff."""
+        last_exc: Optional[Exception] = None
+        for attempt in range(self.max_retries):
+            self._pace_if_needed()
+            try:
+                resp = requests.post(url, headers=headers, json=payload, timeout=self.timeout)
+                self._last_call_ts = time.perf_counter()
+                if resp.status_code in (429, 500, 502, 503, 504) and attempt < self.max_retries - 1:
+                    retry_after = resp.headers.get("retry-after") or resp.headers.get("Retry-After")
+                    wait_s = None
+                    if retry_after:
+                        try:
+                            wait_s = float(retry_after)
+                        except ValueError:
+                            pass
+                    if wait_s is None:
+                        # Groq often embeds "Please try again in X.Ys" in body
+                        m = re.search(r"try again in\s+(\d+(?:\.\d+)?)s", resp.text, re.IGNORECASE)
+                        wait_s = float(m.group(1)) + 1.0 if m else min(60.0, 2.0 * (2 ** attempt))
+                    wait_s = max(1.0, min(wait_s, 90.0))
+                    print(
+                        f"    [rate-limit] HTTP {resp.status_code} (attempt {attempt + 1}/{self.max_retries}), "
+                        f"sleeping {wait_s:.1f}s...",
+                        flush=True,
+                    )
+                    time.sleep(wait_s)
+                    continue
+                return resp
+            except requests.RequestException as exc:
+                last_exc = exc
+                if attempt < self.max_retries - 1:
+                    time.sleep(min(30.0, 2.0 * (2 ** attempt)))
+                    continue
+                raise
+        if last_exc:
+            raise last_exc
+        raise RuntimeError(f"Request to {url} failed after {self.max_retries} attempts")
 
     def generate(
         self,
@@ -147,8 +236,12 @@ class EvalLLMClient:
     ) -> Tuple[str, float]:
         """Return (response_text, latency_ms)."""
         t0 = time.perf_counter()
-        if self.model.startswith("gpt-") or self.model.startswith("o1") or self.model.startswith("o3"):
-            text = self._call_openai(prompt, system, temperature, max_tokens, json_mode)
+        compat = self._resolve_openai_compat()
+        if compat is not None:
+            base_url, env_var, wire_model = compat
+            text = self._call_openai_compat(
+                base_url, env_var, wire_model, prompt, system, temperature, max_tokens, json_mode
+            )
         elif self.model.startswith("gemini"):
             text = self._call_gemini(prompt, system, temperature, max_tokens, json_mode)
         elif self.model.startswith("claude"):
@@ -186,32 +279,44 @@ class EvalLLMClient:
         data = resp.json()
         return (data.get("response") or "").strip()
 
-    def _call_openai(
-        self, prompt: str, system: Optional[str], temperature: float, max_tokens: int, json_mode: bool
+    def _call_openai_compat(
+        self,
+        base_url: str,
+        env_var: str,
+        wire_model: str,
+        prompt: str,
+        system: Optional[str],
+        temperature: float,
+        max_tokens: int,
+        json_mode: bool,
     ) -> str:
-        api_key = os.getenv("OPENAI_API_KEY", "")
+        api_key = os.getenv(env_var, "")
         if not api_key:
-            raise RuntimeError("OPENAI_API_KEY not set in environment")
+            raise RuntimeError(f"{env_var} not set in environment (required for model '{self.model}')")
         messages = []
         if system:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
         body: Dict[str, Any] = {
-            "model": self.model,
+            "model": wire_model,
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
         if json_mode:
             body["response_format"] = {"type": "json_object"}
-        resp = requests.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json=body,
-            timeout=self.timeout,
-        )
+        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+        if "openrouter.ai" in base_url:
+            headers["HTTP-Referer"] = "https://smriti-memcore.com"
+            headers["X-Title"] = "SMRITI BEAM Benchmark"
+        url = f"{base_url}/chat/completions"
+        resp = self._post_with_retry(url, headers, body)
+        if resp.status_code == 400 and json_mode:
+            body.pop("response_format", None)
+            resp = self._post_with_retry(url, headers, body)
         resp.raise_for_status()
-        return resp.json()["choices"][0]["message"]["content"].strip()
+        msg = resp.json()["choices"][0]["message"]
+        return (msg.get("content") or msg.get("reasoning") or "").strip()
 
     def _call_gemini(
         self, prompt: str, system: Optional[str], temperature: float, max_tokens: int, json_mode: bool
@@ -223,10 +328,11 @@ class EvalLLMClient:
         gen_cfg: Dict[str, Any] = {"temperature": temperature, "maxOutputTokens": max_tokens}
         if json_mode:
             gen_cfg["responseMimeType"] = "application/json"
-        resp = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={api_key}",
-            json={"contents": [{"parts": [{"text": full_prompt}]}], "generationConfig": gen_cfg},
-            timeout=self.timeout,
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={api_key}"
+        resp = self._post_with_retry(
+            url,
+            {"Content-Type": "application/json"},
+            {"contents": [{"parts": [{"text": full_prompt}]}], "generationConfig": gen_cfg},
         )
         resp.raise_for_status()
         return resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
@@ -243,15 +349,14 @@ class EvalLLMClient:
         }
         if system:
             body["system"] = system
-        resp = requests.post(
+        resp = self._post_with_retry(
             "https://api.anthropic.com/v1/messages",
-            headers={
+            {
                 "x-api-key": api_key,
                 "anthropic-version": "2023-06-01",
                 "Content-Type": "application/json",
             },
-            json=body,
-            timeout=self.timeout,
+            body,
         )
         resp.raise_for_status()
         return resp.json()["content"][0]["text"].strip()
@@ -260,31 +365,34 @@ class EvalLLMClient:
 # ── MemoryBench-Aligned Answer & Judge Prompts ───────────────────────────────
 
 def build_context_text(memories, max_memory_chars: int = 0) -> str:
-    """Format recalled SMRITI memories into clean chronological/ranked context."""
+    """Format recalled SMRITI memories with clear epistemic role badges ([USER STATEMENT] vs [ASSISTANT REPLY])."""
     if not memories:
         return "No relevant memories found."
     blocks = []
     for i, m in enumerate(memories, start=1):
         pin_tag = " [PINNED INSTRUCTION]" if getattr(m, "pinned", False) else ""
+        src = getattr(m, "source", None)
+        role_tag = " [USER STATEMENT]" if src == MemorySource.USER_STATED else " [ASSISTANT REPLY]"
         content = m.content
         if max_memory_chars > 0 and len(content) > max_memory_chars:
             content = content[:max_memory_chars].rstrip() + " ...[truncated]"
-        blocks.append(f"[Memory {i}{pin_tag}]\n{content}")
+        blocks.append(f"[Memory {i}{role_tag}{pin_tag}]\n{content}")
     return "\n\n---\n\n".join(blocks)
 
 
 def build_answer_prompt(question: str, context_text: str) -> str:
     return (
         "You are a helpful AI assistant with long-term memory of past conversations with the user.\n"
-        "Answer the user's question based ONLY on the retrieved memory context below.\n\n"
+        "Use the retrieved memory context below to answer the user's question accurately.\n\n"
         f"Retrieved Memory Context:\n{context_text}\n\n"
         f"Question: {question}\n\n"
         "Instructions:\n"
-        "- Carefully consider timestamps, [Turn X] ordering, and any updated or contradictory statements.\n"
-        "- If a memory contains a user instruction or preference (e.g., formatting rule), follow it strictly.\n"
-        "- If the user made contradictory statements across turns, explicitly point out both statements.\n"
-        "- If the retrieved context does not contain the requested information, clearly state that there is no information about this in the conversation (do NOT fabricate details).\n"
-        "- Provide a clear, direct, concise answer.\n\n"
+        "1. **Trust User Statements Over Assistant Templates**: `[USER STATEMENT]` memories are authoritative facts stated by the user. `[ASSISTANT REPLY]` memories may contain hypothetical examples or suggested templates — NEVER mistake an assistant's example date, metric, or suggestion for a fact stated by the user.\n"
+        "2. **Knowledge Updates**: Pay close attention to `[Turn X]` numbers and timestamps. If a fact, number, or metric changed in a later turn, report the LATEST updated value as the current answer (never average old and new values).\n"
+        "3. **Contradictions**: Check whether the USER made mutually contradictory claims across turns (e.g., saying they 'never' did X in one turn while stating they did X in another). If so, explicitly point out the contradiction and mention both conflicting statements.\n"
+        "4. **Strict Abstention on Missing Personal Facts**: If the user asks about a specific personal fact, past event, background, or causal detail that is NOT explicitly stated in `[USER STATEMENT]` memories, do NOT extrapolate or invent details from assistant suggestions or unrelated project turns — clearly state that based on the provided chat, there is no information about this.\n"
+        "5. **How-To / Advice / Generation Requests**: If the user asks you to show how to implement something, recommend tools, or give suggestions, answer helpfully while strictly obeying any remembered user instructions or preferences (e.g., syntax-highlighted code blocks, version numbers, lightweight libraries) found in the retrieved memories.\n"
+        "6. **Ordering & Temporal Calculations**: Use `[Turn X]` and dates to preserve exact chronological order and compute exact date/week differences.\n\n"
         "Answer:"
     )
 
@@ -403,7 +511,7 @@ def judge_e2e_answer(
         '{"score": 1, "label": "correct", "explanation": "brief reason"} '
         'or {"score": 0, "label": "incorrect", "explanation": "brief reason"}'
     )
-    raw, latency_ms = judge_client.generate(prompt, temperature=0.0, max_tokens=200, json_mode=True)
+    raw, latency_ms = judge_client.generate(prompt, temperature=0.0, max_tokens=512, json_mode=True)
     return parse_judge_json(raw), latency_ms
 
 
@@ -618,7 +726,7 @@ def evaluate_single_conversation(
             if e2e and answer_client is not None and judge_client is not None:
                 try:
                     hypothesis, ans_ms = answer_client.generate(
-                        answer_prompt, temperature=0.0, max_tokens=384, json_mode=False
+                        answer_prompt, temperature=0.0, max_tokens=2048, json_mode=False
                     )
                     answer_latencies_ms.append(ans_ms)
 
@@ -729,6 +837,9 @@ def run_full_beam_evaluation(
     ollama_url: str = "http://127.0.0.1:11434",
     disable_thinking: bool = True,
     num_ctx: int = 16384,
+    api_base: Optional[str] = None,
+    api_key_env: Optional[str] = None,
+    rate_limit_delay: float = 0.0,
     output_path: Optional[str] = None,
     cache_dir: str = "data/beam_cache",
 ) -> Dict[str, Any]:
@@ -737,8 +848,34 @@ def run_full_beam_evaluation(
         output_path = f"results/beam_{split.lower()}{suffix}_results.json"
 
     judge_model_name = judge_model or model
-    answer_client = EvalLLMClient(model=model, ollama_url=ollama_url, disable_thinking=disable_thinking, num_ctx=num_ctx, timeout=300) if e2e else None
-    judge_client = EvalLLMClient(model=judge_model_name, ollama_url=ollama_url, disable_thinking=disable_thinking, num_ctx=num_ctx, timeout=300) if e2e else None
+    answer_client = (
+        EvalLLMClient(
+            model=model,
+            ollama_url=ollama_url,
+            disable_thinking=disable_thinking,
+            num_ctx=num_ctx,
+            timeout=300,
+            api_base=api_base,
+            api_key_env=api_key_env,
+            rate_limit_delay=rate_limit_delay,
+        )
+        if e2e
+        else None
+    )
+    judge_client = (
+        EvalLLMClient(
+            model=judge_model_name,
+            ollama_url=ollama_url,
+            disable_thinking=disable_thinking,
+            num_ctx=num_ctx,
+            timeout=300,
+            api_base=api_base,
+            api_key_env=api_key_env,
+            rate_limit_delay=rate_limit_delay,
+        )
+        if e2e
+        else None
+    )
 
     print("=" * 106)
     mode_label = f"E2E QA + Judge ({model} / judge={judge_model_name})" if e2e else "Retrieval-Only"
@@ -947,8 +1084,16 @@ def main():
     parser.add_argument("--top-k", type=int, default=10, help="Top K memories to retrieve")
     parser.add_argument("--max-memory-chars", type=int, default=0, help="Max chars per retrieved memory (0 = unlimited)")
     parser.add_argument("--e2e", action="store_true", help="Run End-to-End QA + LLM Judge + MemScore")
-    parser.add_argument("--model", type=str, default="qwen3.5:latest", help="Answering LLM (Ollama/OpenAI/Gemini/Anthropic)")
+    parser.add_argument(
+        "--model",
+        type=str,
+        default="qwen3.5:latest",
+        help="Answering LLM (e.g. groq/llama-3.3-70b-versatile, openrouter/meta-llama/llama-3.3-70b-instruct:free, cerebras/llama-3.3-70b, github/gpt-4o-mini, gemini-2.5-flash, gpt-4o-mini, or Ollama model)",
+    )
     parser.add_argument("--judge-model", type=str, default=None, help="Judge LLM (defaults to --model)")
+    parser.add_argument("--api-base", type=str, default=None, help="Custom OpenAI-compatible API base URL")
+    parser.add_argument("--api-key-env", type=str, default=None, help="Env var name holding API key for custom --api-base")
+    parser.add_argument("--rate-limit-delay", type=float, default=0.0, help="Seconds to pause between cloud LLM calls (recommended: 4-6s on free tiers like Groq/Gemini)")
     parser.add_argument("--ollama-url", type=str, default="http://127.0.0.1:11434", help="Local Ollama base URL")
     parser.add_argument("--num-ctx", type=int, default=16384, help="Ollama context window size (num_ctx)")
     parser.add_argument("--enable-thinking", action="store_true", help="Enable thinking tokens on Ollama reasoning models")
@@ -977,6 +1122,9 @@ def main():
         ollama_url=args.ollama_url,
         disable_thinking=not args.enable_thinking,
         num_ctx=args.num_ctx,
+        api_base=args.api_base,
+        api_key_env=args.api_key_env,
+        rate_limit_delay=args.rate_limit_delay,
         output_path=args.output,
         cache_dir=args.cache_dir,
     )

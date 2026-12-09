@@ -18,7 +18,7 @@ import numpy as np
 
 from smriti_memcore.fts_index import FTSIndex
 
-from smriti_memcore.models import Memory, SmritiConfig, MemoryStatus
+from smriti_memcore.models import Memory, MemorySource, SmritiConfig, MemoryStatus
 from smriti_memcore.palace import SemanticPalace
 from smriti_memcore.working_memory import WorkingMemory
 from smriti_memcore.vector_store import VectorStore
@@ -70,20 +70,21 @@ class RetrievalEngine:
         top_k = top_k or self.config.retrieval_top_k
         start_time = time.time()
 
-        # Step 1a — vector search (wider pool: top_k*3)
-        vector_candidates = self.palace.search(query, top_k=top_k * 3, max_hops=max_hops)
+        # Step 1a — vector search (wider candidate pool before epistemic & diversity reranking)
+        pool_mult = max(3, int(getattr(self.config, "retrieval_pool_multiplier", 5)))
+        vector_candidates = self.palace.search(query, top_k=top_k * pool_mult, max_hops=max_hops)
 
         if self.fts_index is not None:
             # Step 1b — FTS keyword search
             try:
-                fts_results = self.fts_index.search(query, top_k=top_k * 3)
+                fts_results = self.fts_index.search(query, top_k=top_k * pool_mult)
             except Exception:
                 logger.warning("FTS search failed — falling back to vector-only retrieval")
                 fts_results = []
 
             # Step 1c — RRF merge → ordered list of IDs
             merged_ids = self._rrf_merge(
-                vector_candidates, fts_results, pool_size=top_k * 2
+                vector_candidates, fts_results, pool_size=top_k * max(2, pool_mult - 1)
             )
 
             # Step 1d — reconstruct Memory objects; fetch FTS-only IDs from palace
@@ -97,29 +98,36 @@ class RetrievalEngine:
                     if mem is not None:
                         candidates.append(mem)
         else:
-            candidates = vector_candidates[: top_k * 2]
+            candidates = vector_candidates[: top_k * max(2, pool_mult - 1)]
 
         if not candidates:
             logger.debug(f"No memories found for query: {query[:60]}...")
             return []
 
-        # 2. Multi-factor scoring
+        # 2. Multi-factor scoring (with epistemic source authority)
         query_embedding = self.vector_store.embed(query)
         now = datetime.now()
+        is_summary = self._is_summarization_query(query)
 
         for memory in candidates:
-            memory.retrieval_score = self._score_memory(memory, query_embedding, now)
+            memory.retrieval_score = self._score_memory(
+                memory, query_embedding, now, apply_source_priority=not is_summary
+            )
 
         # Sort by composite retrieval score
         candidates.sort(key=lambda m: m.retrieval_score, reverse=True)
 
-        # Chronological / Linked-List Traversal for timeline or sequence queries
-        if self._is_chronological_query(query):
-            top_candidates = candidates[:top_k]
-            top_candidates.sort(key=self._extract_timeline_key)
-            selected = top_candidates
+        # Diversity-aware selection (MMR) to prevent single-session near-duplicates
+        # from crowding out cross-session updates, contradictions, and timeline events
+        diversity_lambda = float(getattr(self.config, "diversity_lambda", 0.85))
+        if diversity_lambda < 1.0 and len(candidates) > top_k:
+            selected = self._select_diverse(candidates, top_k=top_k, lambda_mult=diversity_lambda)
         else:
             selected = candidates[:top_k]
+
+        # Chronological / Linked-List Traversal for timeline or sequence queries
+        if self._is_chronological_query(query):
+            selected.sort(key=self._extract_timeline_key)
 
         # Instruction Pinned Slots: surface active behavioral constraints if queried
         if self._is_instruction_query(query):
@@ -226,12 +234,84 @@ class RetrievalEngine:
         q_lower = query.lower()
         return any(re.search(p, q_lower) for p in patterns)
 
+    @staticmethod
+    def _is_summarization_query(query: str) -> bool:
+        """Detect broad summarization/recap queries where assistant turns are equally relevant."""
+        patterns = [
+            r"\bsummariz(e|ation|ing)\b",
+            r"\bsummary\b",
+            r"\brecap\b",
+            r"\boverview of\b",
+            r"\bkey takeaways\b",
+        ]
+        q_lower = query.lower()
+        return any(re.search(p, q_lower) for p in patterns)
+
+    @staticmethod
+    def _select_diverse(
+        candidates: List[Memory], top_k: int, lambda_mult: float = 0.85
+    ) -> List[Memory]:
+        """
+        Maximal Marginal Relevance (MMR) selection over already-scored candidates.
+        Preserves top-1 verbatim, then penalizes redundant near-duplicate memories
+        so multi-session facts, updates, and chronological events stay represented.
+        """
+        if not candidates or top_k <= 0:
+            return []
+        if len(candidates) <= top_k:
+            return list(candidates)
+
+        # Precompute unit-normalized embedding vectors where available
+        vecs: Dict[str, Optional[np.ndarray]] = {}
+        for m in candidates:
+            if m.embedding:
+                arr = np.asarray(m.embedding, dtype=np.float32)
+                norm = float(np.linalg.norm(arr))
+                vecs[m.id] = arr / norm if norm > 1e-8 else None
+            else:
+                vecs[m.id] = None
+
+        max_score = max(m.retrieval_score for m in candidates)
+        scale = max(abs(max_score), 1e-6)
+
+        selected: List[Memory] = [candidates[0]]
+        remaining: List[Memory] = list(candidates[1:])
+
+        while len(selected) < top_k and remaining:
+            best_idx = 0
+            best_mmr = -1e9
+
+            for idx, cand in enumerate(remaining):
+                norm_rel = cand.retrieval_score / scale
+                c_vec = vecs.get(cand.id)
+                max_sim = 0.0
+                if c_vec is not None:
+                    for sel in selected:
+                        s_vec = vecs.get(sel.id)
+                        if s_vec is not None:
+                            sim = float(np.dot(c_vec, s_vec))
+                            if sim > max_sim:
+                                max_sim = sim
+
+                mmr = lambda_mult * norm_rel - (1.0 - lambda_mult) * max_sim
+                if mmr > best_mmr:
+                    best_mmr = mmr
+                    best_idx = idx
+
+            selected.append(remaining.pop(best_idx))
+
+        return selected
+
     # ── Scoring ──────────────────────────────────────────
 
     def _score_memory(
-        self, memory: Memory, query_embedding: np.ndarray, now: datetime
+        self,
+        memory: Memory,
+        query_embedding: np.ndarray,
+        now: datetime,
+        apply_source_priority: bool = True,
     ) -> float:
-        """Multi-factor retrieval scoring."""
+        """Multi-factor retrieval scoring with epistemic source authority."""
         # Relevance (cosine similarity)
         if memory.embedding:
             relevance = float(np.dot(query_embedding, np.array(memory.embedding)))
@@ -255,6 +335,15 @@ class RetrievalEngine:
             self.config.strength_weight * strength +
             self.config.salience_weight * salience
         )
+
+        # Epistemic authority: first-party USER_STATED facts carry higher trust
+        # than verbose DIRECT observations/assistant suggestions.
+        if apply_source_priority:
+            user_boost = float(getattr(self.config, "user_stated_boost", 0.12))
+            if memory.source == MemorySource.USER_STATED:
+                score += user_boost
+            elif memory.source == MemorySource.DIRECT and len(memory.content) > 2000:
+                score -= min(0.04, user_boost * 0.35)
 
         return score
 

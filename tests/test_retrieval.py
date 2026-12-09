@@ -1,7 +1,7 @@
 """Tests for smriti.retrieval — multi-hop search, spreading activation."""
 
 import pytest
-from smriti_memcore.models import SmritiConfig, Memory, SalienceScore
+from smriti_memcore.models import SmritiConfig, Memory, MemorySource, SalienceScore
 from smriti_memcore.retrieval import RetrievalEngine
 
 
@@ -54,3 +54,33 @@ class TestMultipleMemories:
 
         results = engine.retrieve("topic", top_k=3)
         assert len(results) <= 3
+
+
+class TestEpistemicAndDiversityRetrieval:
+    def test_user_stated_outranks_verbose_direct(self, palace, vector_store, working_memory, make_memory):
+        config = SmritiConfig(user_stated_boost=0.15)
+        engine = RetrievalEngine(
+            palace=palace, working_memory=working_memory,
+            vector_store=vector_store, config=config,
+        )
+
+        direct_mem = make_memory("Sprint deadline planning details. " * 100, source=MemorySource.DIRECT)
+        user_mem = make_memory("My sprint deadline is March 29.", source=MemorySource.USER_STATED)
+        palace.place_memory(direct_mem)
+        palace.place_memory(user_mem)
+
+        results = engine.retrieve("When is my sprint deadline?", top_k=2)
+        assert len(results) == 2
+        assert results[0].source == MemorySource.USER_STATED
+
+    def test_mmr_diversity_preserves_top1_and_deduplicates(self, make_memory):
+        m1 = make_memory("alpha event", embedding=[1.0, 0.0, 0.0])
+        m1.retrieval_score = 0.95
+        m2 = make_memory("alpha duplicate", embedding=[0.999, 0.01, 0.0])
+        m2.retrieval_score = 0.90
+        m3 = make_memory("beta distinct event", embedding=[0.0, 1.0, 0.0])
+        m3.retrieval_score = 0.85
+
+        selected = RetrievalEngine._select_diverse([m1, m2, m3], top_k=2, lambda_mult=0.7)
+        assert selected[0].id == m1.id
+        assert selected[1].id == m3.id

@@ -288,6 +288,9 @@ class SmritiConfig:
     reinforcement_factor: float = 1.1
     effort_threshold: float = 1.5
     difficulty_bonus: float = 1.2
+    user_stated_boost: float = 0.12         # Epistemic priority boost for MemorySource.USER_STATED
+    diversity_lambda: float = 0.85          # MMR diversity factor (1.0 disables diversity reranking)
+    retrieval_pool_multiplier: int = 5      # Candidate pool multiplier prior to reranking
 
     # Scoring weights
     recency_weight: float = 0.2

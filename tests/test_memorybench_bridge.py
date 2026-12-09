@@ -6,6 +6,7 @@ from http.server import ThreadingHTTPServer
 
 from benchmarks.memorybench_smriti.smriti_bridge import SmritiContainerManager, make_handler
 from benchmarks.beam_eval import (
+    EvalLLMClient,
     calculate_latency_stats,
     count_tokens,
     extract_reference_answer,
@@ -90,3 +91,32 @@ def test_beam_memscore_helpers():
     parsed = parse_judge_json('```json\n{"score": 1, "label": "correct", "explanation": "ok"}\n```')
     assert parsed["score"] == 1
     assert parsed["label"] == "correct"
+
+
+def test_eval_llm_free_tier_provider_routing():
+    assert EvalLLMClient("groq/llama-3.3-70b-versatile")._resolve_openai_compat() == (
+        "https://api.groq.com/openai/v1",
+        "GROQ_API_KEY",
+        "llama-3.3-70b-versatile",
+    )
+    assert EvalLLMClient("openrouter/meta-llama/llama-3.3-70b-instruct:free")._resolve_openai_compat() == (
+        "https://openrouter.ai/api/v1",
+        "OPENROUTER_API_KEY",
+        "meta-llama/llama-3.3-70b-instruct:free",
+    )
+    assert EvalLLMClient("cerebras/llama-3.3-70b")._resolve_openai_compat() == (
+        "https://api.cerebras.ai/v1",
+        "CEREBRAS_API_KEY",
+        "llama-3.3-70b",
+    )
+    assert EvalLLMClient("github/gpt-4o-mini")._resolve_openai_compat() == (
+        "https://models.inference.ai.azure.com",
+        "GITHUB_TOKEN",
+        "gpt-4o-mini",
+    )
+    assert EvalLLMClient("mistral:latest")._resolve_openai_compat() is None
+    assert EvalLLMClient("custom-model", api_base="https://example.com/v1", api_key_env="MY_KEY")._resolve_openai_compat() == (
+        "https://example.com/v1",
+        "MY_KEY",
+        "custom-model",
+    )
