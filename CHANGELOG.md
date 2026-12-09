@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.30] - 2026-12-08
+
+### Added
+- **Epistemic Source Priority (`retrieval.py`, `models.py`)**: Gives first-party `MemorySource.USER_STATED` facts priority (`user_stated_boost=0.12`) over verbose `MemorySource.DIRECT` assistant replies (>2,000 chars), lifting full 400-question BEAM 100K retrieval Hit@10 from `74.00%` to `80.75%` (`+6.75%`) and MRR from `0.532` to `0.582` while cutting average context payload to `1,323` tokens at `47.8ms` mean local search latency.
+- **MMR Diversity Reranking (`retrieval.py`, `models.py`)**: Widened candidate pool (`retrieval_pool_multiplier=5`) with ratio-normalized Maximal Marginal Relevance (`diversity_lambda=0.85`) to prevent single-session near-duplicates from crowding out cross-session updates, contradictions, and chronological events.
+- **BEAM End-to-End QA + MemScore & Free-Tier Frontier Evaluators (`benchmarks/beam_eval.py`)**: Added `--e2e` QA + MemoryBench-aligned judge grading, `MemScore` (`Quality% / Search ms / Context Tokens`), and free-tier frontier provider support (`groq/`, `openrouter/`, `cerebras/`, `sambanova/`, `github/`, `gemini-*`, custom `--api-base`) with HTTP 429 `Retry-After` backoff.
+- **MemoryBench `SmritiProvider` Adapter (`benchmarks/memorybench_smriti/`)**: Local container-isolated HTTP bridge (`smriti_bridge.py`) and TypeScript `Provider` for head-to-head evaluations inside `supermemoryai/memorybench`.
+
 ## [1.4.29] - 2026-11-04
 
 ### Added
